@@ -1,24 +1,29 @@
-import sqlite3
+# import sqlite3
+import aiosqlite
 from uuid import uuid4
 
+from app.rag.vectorstore import get_vector_store
 from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
-from langgraph.checkpoint.sqlite import SqliteSaver
+# from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver 
+from app.tools.mcp.orders import orders_mcp
 
-from app.schemas import AgentReply, Source, ToolCall
+
 from app.core.config import get_settings
-from app.prompts.loader import get_prompt
 from app.llm.models import get_chat_model
-from app.rag.vectorstore import get_vector_store
-from app.tools.knowledge.handbook import file_search
 from app.middleware.stacks import default_stack
+from app.prompts.loader import get_prompt
+from app.rag.vectorstore import get_vector_store
+from app.schemas import AgentReply, Source, ToolCall
+from app.tools.knowledge.handbook import file_search
 
-
-conn = sqlite3.connect("memory.db", check_same_thread=False)
-checkpointer = SqliteSaver(conn)
+# conn = sqlite3.connect("memory.db", check_same_thread=False)
+# checkpointer = SqliteSaver(conn)
 
 class ClauseAgent:
-    def __init__(self):
+    def __init__(self, checkpointer: AsyncSqliteSaver, order_tools: list) -> None:
+        self.checkpointer = checkpointer
         self.settings = get_settings()
         self.store = get_vector_store(settings=self.settings)
 
@@ -26,6 +31,7 @@ class ClauseAgent:
             model=get_chat_model(settings=self.settings),
             tools=[
                 file_search(store=self.store, top_k=self.settings.top_k),
+                *order_tools
             ],
             system_prompt=get_prompt(
                 name="support/system",
@@ -35,10 +41,20 @@ class ClauseAgent:
             checkpointer=checkpointer
         )
 
-    def ask(self, question: str, thread_id: str | None = None) -> AgentReply:
+    @classmethod
+    async def create(cls) -> "ClauseAgent":
+        conn = await aiosqlite.connect(database="memory.db")
+
+        async with orders_mcp() as mcp:
+            orders_mcp_tools = await mcp.list_tools() # 2 tools
+        return cls(checkpointer=AsyncSqliteSaver(conn), order_tools=orders_mcp_tools)
+
+
+    #instance method
+    async def ask(self, question: str, thread_id: str | None = None) -> AgentReply:
         thread_id = thread_id or str(uuid4())   # no id = new conversation
 
-        result = self.agent.invoke(
+        result = await self.agent.ainvoke(
             {"messages": [HumanMessage(question)]},
             config={"configurable": {"thread_id": thread_id}}
         )
@@ -54,7 +70,7 @@ class ClauseAgent:
                 )
 
             # 2. The tool answered -> collect its sources (the artifact)
-            if isinstance(message, ToolMessage) and message.artifact:
+            if isinstance(message, ToolMessage) and message.name == "search_handbook" and message.artifact:
                 sources.extend(message.artifact)
 
         return AgentReply(
@@ -64,5 +80,6 @@ class ClauseAgent:
             sources=sources,
         )
 
-    def close(self):
+    async def close(self):
+        await self.checkpointer.conn.close()
         self.store.client.close()

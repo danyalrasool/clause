@@ -1,6 +1,6 @@
 # Clause
 
-Clause is a customer-support assistant for an online shop. It is an **agent** that answers questions by searching the shop handbook with a hybrid (dense + BM25) RAG tool. It runs fully locally with Ollama, and you can switch it to a hosted model such as Google Gemini.
+Clause is a customer-support assistant for an online shop. It is an **agent** that answers questions by searching the shop handbook with a hybrid (dense + BM25) CLAUSE tool. It runs fully locally with Ollama, and you can switch it to a hosted model such as Google Gemini.
 
 Clause answers only from what the handbook says. Every reply comes with the searches it ran and the handbook pages it used. If the handbook doesn't cover a question, Clause says it doesn't know and points the customer to the support team.
 
@@ -43,9 +43,9 @@ flowchart LR
 <details>
 <summary><b>1. Load, clean and chunk the handbook</b></summary>
 
-`PyPDFLoader` reads the PDF page by page. Next, `remove_internal()` deletes every numbered section whose title starts with `Internal:` (for example "12. Internal: Fraud Review (staff only)"), so staff-only text never reaches the index. Then `RecursiveCharacterTextSplitter` cuts it into chunks of about 600 characters with 100 characters of overlap. It prefers to split at paragraph and line breaks, so a sentence that answers a question is rarely cut in half.
+`PyPDFLoader` reads the PDF page by page. Next, `remove_internal()` deletes every numbered section whose title starts with `Internal:` (for example "12. Internal: Fraud Review (staff only)"), so staff-only text never reaches the index. Then `RecursiveCharacterTextSplitter` cuts it into chunks of about 600 characters with 100 characters of overlap. It prefers to split at paclauseraph and line breaks, so a sentence that answers a question is rarely cut in half.
 
-Code: [`ingestion.py`](api/app/services/ingestion.py), [`cleaning.py`](api/app/rag/cleaning.py) · Settings: `RAG_DATA_PATH`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`
+Code: [`ingestion.py`](api/app/services/ingestion.py), [`cleaning.py`](api/app/clause/cleaning.py) · Settings: `CLAUSE_DATA_PATH`, `CLAUSE_CHUNK_SIZE`, `CLAUSE_CHUNK_OVERLAP`
 </details>
 
 <details>
@@ -58,9 +58,9 @@ Each chunk gets two vectors, and both are stored in one Qdrant collection:
 | `dense`  | `nomic-embed-text` (Ollama, 768-dim) | Meaning: "send it back" ≈ "return policy"       |
 | `sparse` | BM25 (`Qdrant/bm25`, FastEmbed)      | Exact terms: prices, day counts, product names  |
 
-Before the old collection is deleted, ingestion checks that the embedding model really returns `RAG_EMBED_DIM` dimensions, so a bad config can't wipe the index. By default Qdrant runs embedded on disk at `./vector_stores`. Set `RAG_QDRANT_URL` to use a server instead.
+Before the old collection is deleted, ingestion checks that the embedding model really returns `CLAUSE_EMBED_DIM` dimensions, so a bad config can't wipe the index. By default Qdrant runs embedded on disk at `./vector_stores`. Set `CLAUSE_QDRANT_URL` to use a server instead.
 
-Code: [`ingestion.py`](api/app/services/ingestion.py), [`vectorstore.py`](api/app/rag/vectorstore.py)
+Code: [`ingestion.py`](api/app/services/ingestion.py), [`vectorstore.py`](api/app/clause/vectorstore.py)
 </details>
 
 <details>
@@ -78,9 +78,9 @@ Code: [`agent.py`](api/app/services/agent.py) · Prompt: [`support/system/v3.md`
 <details>
 <summary><b>4. Hybrid search tool</b></summary>
 
-`search_handbook` embeds the query both ways, and Qdrant fuses the dense and BM25 results into the top `RAG_TOP_K` chunks. The chunk text goes to the model. The source metadata (file, page, score) is returned separately as a tool artifact, so the API can report sources without the model having to repeat them.
+`search_handbook` embeds the query both ways, and Qdrant fuses the dense and BM25 results into the top `CLAUSE_TOP_K` chunks. The chunk text goes to the model. The source metadata (file, page, score) is returned separately as a tool artifact, so the API can report sources without the model having to repeat them.
 
-Code: [`handbook.py`](api/app/tools/knowledge/handbook.py) · Setting: `RAG_TOP_K`
+Code: [`handbook.py`](api/app/tools/knowledge/handbook.py) · Setting: `CLAUSE_TOP_K`
 </details>
 
 <details>
@@ -90,10 +90,10 @@ Every question runs through this middleware stack:
 
 | Middleware                  | What it does                                                        |
 |-----------------------------|---------------------------------------------------------------------|
-| `ModelCallLimitMiddleware`  | Stops after `RAG_MAX_MODEL_CALLS` model calls per question          |
-| `ToolCallLimitMiddleware`   | Allows at most `RAG_MAX_TOOL_CALLS` tool calls per question         |
+| `ModelCallLimitMiddleware`  | Stops after `CLAUSE_MAX_MODEL_CALLS` model calls per question          |
+| `ToolCallLimitMiddleware`   | Allows at most `CLAUSE_MAX_TOOL_CALLS` tool calls per question         |
 | `ContextEditingMiddleware`  | Clears old tool results once the context grows, keeping the last 2  |
-| `SummarizationMiddleware`   | Summarizes old messages once the history reaches `RAG_SUMMARY_TRIGGER_TOKENS` tokens |
+| `SummarizationMiddleware`   | Summarizes old messages once the history reaches `CLAUSE_SUMMARY_TRIGGER_TOKENS` tokens |
 
 The stack also has a hook for `ModelFallbackMiddleware`: it is added only when `get_fallback_model()` returns a model. That function is a stub for now, so no fallback is active. A PII-redaction guardrail (`app/guardrails/pii.py`) is scaffolded but not wired in yet.
 
@@ -147,10 +147,10 @@ Code: [`run.py`](api/evals/run.py)
 
 | Folder        | What it holds                                                          |
 |---------------|------------------------------------------------------------------------|
-| `api/`        | FastAPI backend: agent, RAG tool, middleware, prompts, evals and CLI   |
+| `api/`        | FastAPI backend: agent, CLAUSE tool, middleware, prompts, evals and CLI   |
 | `web/`        | Frontend (coming soon)                                                 |
 | `notebooks/`  | Step-by-step learning notebooks (local only, not tracked)              |
-| `playground/` | Standalone RAG experiments (local only, not tracked)                   |
+| `playground/` | Standalone CLAUSE experiments (local only, not tracked)                   |
 
 ## Quick start
 
@@ -164,7 +164,7 @@ ollama pull nomic-embed-text
 # 2. Install and configure
 cd api
 uv sync
-cp .env.example .env        # pick a chat model, then set RAG_CHAT_API_KEY if it is a hosted one
+cp .env.example .env        # pick a chat model, then set CLAUSE_CHAT_API_KEY if it is a hosted one
 
 # 3. Build the vector store
 uv run python -m app.services.ingestion

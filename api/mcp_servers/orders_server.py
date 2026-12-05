@@ -3,7 +3,6 @@ from fastmcp import FastMCP
 
 from app.core.config import get_settings
 
-
 mcp = FastMCP("orders-server")
 settings = get_settings()
 

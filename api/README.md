@@ -38,11 +38,11 @@ api/
 │   ├── main.py                    # FastAPI app: lifespan, GET /, POST /ask
 │   ├── cli.py                     # Interactive terminal chat
 │   ├── core/
-│   │   ├── config.py              # Settings (RAG_ prefix), embeddings, Qdrant client
+│   │   ├── config.py              # Settings (CLAUSE_ prefix), embeddings, Qdrant client
 │   │   └── logging.py             # setup_logging() (stub, not wired in yet)
 │   ├── llm/
 │   │   └── models.py              # Chat model factory (init_chat_model) + fallback hook (stub)
-│   ├── rag/
+│   ├── clause/
 │   │   ├── cleaning.py            # remove_internal(): drops staff-only sections before indexing
 │   │   └── vectorstore.py         # Hybrid QdrantVectorStore (dense + BM25)
 │   ├── guardrails/
@@ -61,7 +61,7 @@ api/
 │   └── services/
 │       ├── agent.py               # ClauseAgent: agent + tools + middleware + memory
 │       ├── ingestion.py           # Load → clean → chunk → embed (dense + BM25) → store
-│       └── chat.py                # Legacy RAGService (commented out, kept for reference)
+│       └── chat.py                # Legacy CLAUSEService (commented out, kept for reference)
 ├── data/
 │   ├── shop_handbook.pdf          # Source document that gets ingested
 │   └── shop_handbook.md           # Markdown copy of the handbook
@@ -109,25 +109,25 @@ cp .env.example .env
 
 Open `.env` and choose a chat model:
 
-- **Local (Ollama):** set `RAG_CHAT_PROVIDER=ollama` and `RAG_CHAT_MODEL=qwen3.5:4b`.
-- **Hosted (Gemini):** keep `RAG_CHAT_PROVIDER=google_genai`, set a Gemini model name and put your key in `RAG_CHAT_API_KEY`.
+- **Local (Ollama):** set `CLAUSE_CHAT_PROVIDER=ollama` and `CLAUSE_CHAT_MODEL=qwen3.5:4b`.
+- **Hosted (Gemini):** keep `CLAUSE_CHAT_PROVIDER=google_genai`, set a Gemini model name and put your key in `CLAUSE_CHAT_API_KEY`.
 
-Keep `RAG_SYSTEM_PROMPT_VERSION=v3`. It is the only system prompt with content (see [Prompts](#prompts)).
+Keep `CLAUSE_SYSTEM_PROMPT_VERSION=v3`. It is the only system prompt with content (see [Prompts](#prompts)).
 
 > On Intel Macs, `pyproject.toml` pins `onnxruntime<1.24`, the last release with x86_64 macOS wheels, which FastEmbed needs.
 
 ## Ingest the handbook
 
-This command builds the Qdrant collection from `RAG_DATA_PATH` (default `data/shop_handbook.pdf`). Each chunk gets a `dense` vector and a `sparse` BM25 vector.
+This command builds the Qdrant collection from `CLAUSE_DATA_PATH` (default `data/shop_handbook.pdf`). Each chunk gets a `dense` vector and a `sparse` BM25 vector.
 
-Before chunking, `remove_internal()` ([`app/rag/cleaning.py`](app/rag/cleaning.py)) deletes every numbered section whose title starts with `Internal:`, from the heading up to the next numbered section or the end of the page. In the current handbook that removes "12. Internal: Fraud Review (staff only)". Staff-only text therefore never enters the index, so the agent can't retrieve it.
+Before chunking, `remove_internal()` ([`app/clause/cleaning.py`](app/clause/cleaning.py)) deletes every numbered section whose title starts with `Internal:`, from the heading up to the next numbered section or the end of the page. In the current handbook that removes "12. Internal: Fraud Review (staff only)". Staff-only text therefore never enters the index, so the agent can't retrieve it.
 
 ```bash
 uv run python -m app.services.ingestion
 # prints: <N> chunks indexed
 ```
 
-Run it once, and again whenever the PDF, the cleaning rules or the chunking or embedding settings change. A collection built before the cleaning step was added still contains the staff-only chunks, so re-ingest it. Each run deletes the collection and rebuilds it. Before deleting anything, it checks that the embedding model's output size matches `RAG_EMBED_DIM` and stops with an error if it doesn't.
+Run it once, and again whenever the PDF, the cleaning rules or the chunking or embedding settings change. A collection built before the cleaning step was added still contains the staff-only chunks, so re-ingest it. Each run deletes the collection and rebuilds it. Before deleting anything, it checks that the embedding model's output size matches `CLAUSE_EMBED_DIM` and stops with an error if it doesn't.
 
 The API refuses to start if the collection doesn't exist (`RuntimeError: Collection shop_handbook not found!`).
 
@@ -210,7 +210,7 @@ AI: Yes, cash on delivery is available for orders up to …
 
 Press `Ctrl+C` or `Ctrl+D` to quit.
 
-> **Note:** embedded Qdrant (`RAG_QDRANT_PATH`) can be opened by only one process at a time. Stop the API before you run the CLI, ingestion or evals, or point `RAG_QDRANT_URL` at a Qdrant server.
+> **Note:** embedded Qdrant (`CLAUSE_QDRANT_PATH`) can be opened by only one process at a time. Stop the API before you run the CLI, ingestion or evals, or point `CLAUSE_QDRANT_URL` at a Qdrant server.
 
 ## Agent internals
 
@@ -218,7 +218,7 @@ Press `Ctrl+C` or `Ctrl+D` to quit.
 
 1. `ClauseAgent.ask()` uses the given `thread_id`, or generates a new UUID, and sends the question to the agent.
 2. The model reads the system prompt and the conversation so far, then decides whether to call `search_handbook`.
-3. The tool runs a hybrid search for the top `RAG_TOP_K` chunks. It returns the chunk text to the model and the `Source` list as a separate artifact (`response_format="content_and_artifact"`).
+3. The tool runs a hybrid search for the top `CLAUSE_TOP_K` chunks. It returns the chunk text to the model and the `Source` list as a separate artifact (`response_format="content_and_artifact"`).
 4. The model writes the final answer. `ask()` walks through the messages to collect every `ToolCall` and `Source`, then returns an `AgentReply`.
 
 ### Middleware stack
@@ -227,10 +227,10 @@ Defined in [`app/middleware/stacks.py`](app/middleware/stacks.py):
 
 | Middleware                 | Configuration                                         | Purpose                                         |
 |----------------------------|-------------------------------------------------------|-------------------------------------------------|
-| `ModelCallLimitMiddleware` | `run_limit=RAG_MAX_MODEL_CALLS`, `exit_behavior="end"` | Ends the run instead of looping forever          |
-| `ToolCallLimitMiddleware`  | `run_limit=RAG_MAX_TOOL_CALLS`                        | Caps the searches per question                  |
+| `ModelCallLimitMiddleware` | `run_limit=CLAUSE_MAX_MODEL_CALLS`, `exit_behavior="end"` | Ends the run instead of looping forever          |
+| `ToolCallLimitMiddleware`  | `run_limit=CLAUSE_MAX_TOOL_CALLS`                        | Caps the searches per question                  |
 | `ContextEditingMiddleware` | `ClearToolUsesEdit(trigger=2000, keep=2)`             | Clears old tool output once the context grows   |
-| `SummarizationMiddleware`  | trigger `RAG_SUMMARY_TRIGGER_TOKENS`, keep `RAG_SUMMARY_KEEP_MESSAGES` | Compresses long conversations |
+| `SummarizationMiddleware`  | trigger `CLAUSE_SUMMARY_TRIGGER_TOKENS`, keep `CLAUSE_SUMMARY_KEEP_MESSAGES` | Compresses long conversations |
 | `ModelFallbackMiddleware`  | only added when `get_fallback_model()` returns a model | Switches to a backup model if the main one fails |
 
 `get_fallback_model()` in [`app/llm/models.py`](app/llm/models.py) is a stub that returns `None`, so the fallback is not active yet. The PII guardrail in [`app/guardrails/pii.py`](app/guardrails/pii.py) is imported by the stack but not added to it yet.
@@ -247,9 +247,9 @@ Prompts are versioned Markdown files, loaded with `get_prompt(name, version)`:
 app/prompts/support/system/v3.md   →  get_prompt("support/system", "v3")
 ```
 
-You choose the system prompt with `RAG_SYSTEM_PROMPT_VERSION`. **`v3` is the only version with content.** `v1` and `v2` are empty files, as are the `refusal` and `rewrite_query` prompts, which are reserved for future features. The code default is `v1`, so set `v3` in `.env`. `.env.example` already does this.
+You choose the system prompt with `CLAUSE_SYSTEM_PROMPT_VERSION`. **`v3` is the only version with content.** `v1` and `v2` are empty files, as are the `refusal` and `rewrite_query` prompts, which are reserved for future features. The code default is `v1`, so set `v3` in `.env`. `.env.example` already does this.
 
-To try a new prompt, add `v4.md` next to `v3.md`, set `RAG_SYSTEM_PROMPT_VERSION=v4` and run the evals.
+To try a new prompt, add `v4.md` next to `v3.md`, set `CLAUSE_SYSTEM_PROMPT_VERSION=v4` and run the evals.
 
 ## Evals
 
@@ -283,42 +283,42 @@ Run the evals after any change to retrieval, the prompt, the model or the middle
 
 ## Configuration
 
-All settings are read from `api/.env`, and each one needs the `RAG_` prefix. The defaults below come from [`app/core/config.py`](app/core/config.py). [`.env.example`](.env.example) overrides some of them.
+All settings are read from `api/.env`, and each one needs the `CLAUSE_` prefix. The defaults below come from [`app/core/config.py`](app/core/config.py). [`.env.example`](.env.example) overrides some of them.
 
 | Variable                     | Default                   | Purpose                                            |
 |------------------------------|---------------------------|----------------------------------------------------|
-| `RAG_APP_NAME`               | `Clause`                  | App name                                           |
-| `RAG_DATA_PATH`              | `data/shop_handbook.pdf`  | Document to ingest                                 |
-| `RAG_CHAT_PROVIDER`          | `ollama`                  | Chat model provider (`ollama`, `google_genai`, …)  |
-| `RAG_CHAT_MODEL`             | `gemma3:1b`               | Chat model name                                    |
-| `RAG_CHAT_TEMPERATURE`       | `0.1`                     | Sampling temperature (not yet passed to the model) |
-| `RAG_CHAT_API_KEY`           | *(empty)*                 | API key for hosted providers                       |
-| `RAG_EMBED_PROVIDER`         | `ollama`                  | Dense embedding provider                           |
-| `RAG_EMBED_MODEL`            | `nomic-embed-text:latest` | Dense embedding model                              |
-| `RAG_EMBED_DIM`              | `768`                     | Must match the embedding model's output size       |
-| `RAG_CHUNK_SIZE`             | `600`                     | Characters per chunk                               |
-| `RAG_CHUNK_OVERLAP`          | `100`                     | Overlap between chunks                             |
-| `RAG_TOP_K`                  | `3`                       | Chunks returned by each `search_handbook` call     |
-| `RAG_SCORE_THRESHOLD`        | `0.5`                     | Recorded in eval reports. The agent's tool doesn't apply it yet. |
-| `RAG_MAX_MODEL_CALLS`        | `5`                       | Model calls allowed per question                   |
-| `RAG_MAX_TOOL_CALLS`         | `4`                       | Tool calls allowed per question                    |
-| `RAG_SUMMARY_TRIGGER_TOKENS` | `3000`                    | History size that triggers summarization           |
-| `RAG_SUMMARY_KEEP_MESSAGES`  | `10`                      | Recent messages kept unsummarized                  |
-| `RAG_COLLECTION_NAME`        | `shop_handbook`           | Qdrant collection                                  |
-| `RAG_QDRANT_PATH`            | `./vector_stores`         | Embedded Qdrant storage                            |
-| `RAG_QDRANT_URL`             | *(unset)*                 | Qdrant server URL (overrides the path)             |
-| `RAG_SYSTEM_PROMPT_VERSION`  | `v1`                      | System prompt version. Use `v3`.                   |
+| `CLAUSE_APP_NAME`               | `Clause`                  | App name                                           |
+| `CLAUSE_DATA_PATH`              | `data/shop_handbook.pdf`  | Document to ingest                                 |
+| `CLAUSE_CHAT_PROVIDER`          | `ollama`                  | Chat model provider (`ollama`, `google_genai`, …)  |
+| `CLAUSE_CHAT_MODEL`             | `gemma3:1b`               | Chat model name                                    |
+| `CLAUSE_CHAT_TEMPERATURE`       | `0.1`                     | Sampling temperature (not yet passed to the model) |
+| `CLAUSE_CHAT_API_KEY`           | *(empty)*                 | API key for hosted providers                       |
+| `CLAUSE_EMBED_PROVIDER`         | `ollama`                  | Dense embedding provider                           |
+| `CLAUSE_EMBED_MODEL`            | `nomic-embed-text:latest` | Dense embedding model                              |
+| `CLAUSE_EMBED_DIM`              | `768`                     | Must match the embedding model's output size       |
+| `CLAUSE_CHUNK_SIZE`             | `600`                     | Characters per chunk                               |
+| `CLAUSE_CHUNK_OVERLAP`          | `100`                     | Overlap between chunks                             |
+| `CLAUSE_TOP_K`                  | `3`                       | Chunks returned by each `search_handbook` call     |
+| `CLAUSE_SCORE_THRESHOLD`        | `0.5`                     | Recorded in eval reports. The agent's tool doesn't apply it yet. |
+| `CLAUSE_MAX_MODEL_CALLS`        | `5`                       | Model calls allowed per question                   |
+| `CLAUSE_MAX_TOOL_CALLS`         | `4`                       | Tool calls allowed per question                    |
+| `CLAUSE_SUMMARY_TRIGGER_TOKENS` | `3000`                    | History size that triggers summarization           |
+| `CLAUSE_SUMMARY_KEEP_MESSAGES`  | `10`                      | Recent messages kept unsummarized                  |
+| `CLAUSE_COLLECTION_NAME`        | `shop_handbook`           | Qdrant collection                                  |
+| `CLAUSE_QDRANT_PATH`            | `./vector_stores`         | Embedded Qdrant stoclausee                            |
+| `CLAUSE_QDRANT_URL`             | *(unset)*                 | Qdrant server URL (overrides the path)             |
+| `CLAUSE_SYSTEM_PROMPT_VERSION`  | `v1`                      | System prompt version. Use `v3`.                   |
 
-**Switching providers.** Install the provider's LangChain package, then set `RAG_CHAT_PROVIDER`, `RAG_CHAT_MODEL` and `RAG_CHAT_API_KEY`. `langchain-google-genai` (`google_genai`) and `langchain-ollama` (`ollama`) are already installed. The model must support tool calling.
+**Switching providers.** Install the provider's LangChain package, then set `CLAUSE_CHAT_PROVIDER`, `CLAUSE_CHAT_MODEL` and `CLAUSE_CHAT_API_KEY`. `langchain-google-genai` (`google_genai`) and `langchain-ollama` (`ollama`) are already installed. The model must support tool calling.
 
-**Changing embeddings.** If you change the embedding model, update `RAG_EMBED_DIM` and run ingestion again.
+**Changing embeddings.** If you change the embedding model, update `CLAUSE_EMBED_DIM` and run ingestion again.
 
 ## Troubleshooting
 
 | Symptom                                                    | Fix                                                                 |
 |------------------------------------------------------------|---------------------------------------------------------------------|
 | `RuntimeError: Collection shop_handbook not found!`        | Run `uv run python -m app.services.ingestion`                       |
-| Qdrant error saying the storage folder is already in use   | Stop the other process (API, CLI or evals), or use `RAG_QDRANT_URL` |
-| `RAG_EMBED_DIM is 768, but … returns N dimensions`         | Set `RAG_EMBED_DIM` to N, then re-ingest                            |
-| The agent ignores the handbook or answers off-script       | Check that `RAG_SYSTEM_PROMPT_VERSION=v3`, because `v1` is empty    |
+| Qdrant error saying the stoclausee folder is already in use   | Stop the other process (API, CLI or evals), or use `CLAUSE_QDRANT_URL` |
+| `CLAUSE_EMBED_DIM is 768, but … returns N dimensions`         | Set `CLAUSE_EMBED_DIM` to N, then re-ingest                            |
+| The agent ignores the handbook or answers off-script       | Check that `CLAUSE_SYSTEM_PROMPT_VERSION=v3`, because `v1` is empty    |
 | Connection refused on `localhost:11434`                    | Start Ollama (`ollama serve`) and pull the models                   |

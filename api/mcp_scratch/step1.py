@@ -1,18 +1,17 @@
 import asyncio
 
-from langchain.mcp import MCPAdapter
 from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
 from langchain.messages import HumanMessage
 
-from app.llm.models import get_chat_model
 from app.core.config import get_settings
-
+from app.llm.models import get_chat_model
 
 SERVER = {"mcpServers": {"postgres": {
     "command": "uvx",
     # "args": ["postgres-mcp@0.3.0"],
     "args": ["--overrides", "fix.txt", "postgres-mcp@0.3.0", "--access-mode=restricted"],
-    "env": {"DATABASE_URI": "postgresql://postgres:password@localhost:5432/test"}
+    "env": {"DATABASE_URI": "postgresql://postgres:danyal%40525@localhost:5432/test"}
 }}}
 
 

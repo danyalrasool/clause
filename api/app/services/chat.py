@@ -16,7 +16,7 @@
 #     answer: str
 #     sources: list[Source]
 
-# class RAGService():
+# class CLAUSEService():
 #     def __init__(self) -> None:
 #         self.settings = get_settings()
 

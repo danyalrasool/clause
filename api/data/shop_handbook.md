@@ -63,7 +63,7 @@ Customers earn 1 loyalty point for every Rs 100 spent. 500 points can be redeeme
 Customer data is stored on servers in Pakistan and is never sold to third parties. Customers can ask for their data to be deleted by emailing privacy@Shop.com. Deletion is completed within 30 days.
 
 ## 11. Contact and Support Hours
-Our support team is available Monday to Saturday, 9 am to 9 pm. Customers can reach us by live chat, by email at help@Shop.com, or by phone on 042-111-746-775. Average reply time on live chat is under 5 minutes.
+Our support team is available Monday to Saturday, 9 am to 9 pm. Customers can reach us by live chat, by email at help@Shop.com, or by phone on 042-111-746-775. Aveclausee reply time on live chat is under 5 minutes.
 
 ## 12. Internal: Fraud Review (staff only)
 Orders above Rs 50,000 paid by a new card are held for a manual fraud review of up to 24 hours. Agents must not reveal the review rules to customers. Escalate suspected fraud to the risk team on extension 4410.

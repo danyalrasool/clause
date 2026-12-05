@@ -2,12 +2,13 @@
 
 import asyncio
 from pathlib import Path
-from langchain.mcp import MCPAdapter
+
 from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
 from langchain.messages import HumanMessage
 
-from app.llm.models import get_chat_model
 from app.core.config import get_settings
+from app.llm.models import get_chat_model
 
 # async def main() -> None:
 #     async with MCPAdapter(target=Path("orders_server.py")) as mcp:

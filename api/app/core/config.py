@@ -6,14 +6,13 @@ from langchain_core.embeddings import Embeddings
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from qdrant_client import QdrantClient
 
-
 # api/.env
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="RAG_", env_file=ENV_FILE, extra="ignore"
+        env_prefix="CLAUSE_", env_file=ENV_FILE, extra="ignore"
     )
 
     # App
@@ -54,6 +53,10 @@ class Settings(BaseSettings):
 
     # Prompts
     system_prompt_version: str = "v1"
+
+    database_uri: str = "postgresql://postgres:danyal%40525@localhost:5432/test"
+
+
 
 
 @lru_cache

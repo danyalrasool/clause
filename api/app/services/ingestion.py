@@ -1,14 +1,15 @@
 from pathlib import Path
 
+from app.clause.cleaning import remove_internal
+
 # from pypdf import PdfReader
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.documents import Document
+from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_qdrant import QdrantVectorStore, RetrievalMode, FastEmbedSparse
-from qdrant_client.models import Distance, VectorParams, SparseVectorParams
+from qdrant_client.models import Distance, SparseVectorParams, VectorParams
 
 from app.core.config import get_embeddings, get_qdrant_client, get_settings
-from app.rag.cleaning import remove_internal
 
 
 def load(path: Path) -> list[Document]:
@@ -41,7 +42,7 @@ def ingest(path: str | None = None) -> int:
     actual_dim = len(embed.embed_query("dimension check"))
     if actual_dim != settings.embed_dim:
         raise ValueError(
-            f"RAG_EMBED_DIM is {settings.embed_dim}, "
+            f"CLAUSE_EMBED_DIM is {settings.embed_dim}, "
             f"but {settings.embed_model} returns {actual_dim} dimensions"
         )
 
